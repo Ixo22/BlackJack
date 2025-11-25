@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog
 import random
 
-# --- CONFIGURACIÓN DE COLORES ---
+# --- 🎨 CONFIGURACIÓN DE COLORES ---
 COLORES = {
     'fondo_app':        '#2c3e50',
     'tapete_dealer':    "#000000",
@@ -23,7 +23,7 @@ COLORES = {
     'borde_inactivo':   '#34495e'
 }
 
-# --- CONFIGURACIÓN DE FICHAS ---
+# --- 🪙 CONFIGURACIÓN DE FICHAS ---
 FICHAS_INFO = [
     {"valor": 5,    "label": "5",    "color": "#e74c3c"}, 
     {"valor": 10,   "label": "10",   "color": "#3498db"}, 
@@ -103,3 +103,164 @@ class Mano:
             puntuacion -= 10
             ases -= 1
         return puntuacion
+
+# --- INTERFAZ GRÁFICA (TKINTER) ---
+
+class BlackjackApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Gran Casino Python 🇪🇺")
+        self.root.geometry("1200x900")
+        self.root.minsize(1000, 800) 
+        self.root.configure(bg=COLORES['fondo_app'])
+
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1) 
+        self.root.rowconfigure(1, weight=0) 
+        self.root.rowconfigure(2, weight=1) 
+
+        self.fichas = 0
+        self.apuesta_acumulada = 0 
+        self.apuesta_anterior = 0 
+        
+        self.en_juego = False
+        self.mazo = None
+        self.mano_dealer = None
+        
+        self.manos_jugador = [] 
+        self.indice_mano_actual = 0 
+
+        self.pedir_monto_inicial()
+        self._crear_interfaz()
+
+    def pedir_monto_inicial(self):
+        self.root.withdraw()
+        cantidad = simpledialog.askinteger("Cajero", "¿Cuántos euros quieres cambiar a fichas?", minvalue=10, maxvalue=1000000)
+        
+        if cantidad:
+            self.fichas = cantidad
+        else:
+            if self.fichas == 0: self.fichas = 1000 
+        
+        self.root.deiconify()
+
+    def _crear_interfaz(self):
+        # 1. Panel Dealer
+        self.frame_dealer = tk.Frame(self.root, bg=COLORES['tapete_dealer'], bd=5, relief="ridge")
+        self.frame_dealer.grid(row=0, column=0, sticky="nsew", padx=20, pady=10)
+        
+        self.contenedor_dealer = tk.Frame(self.frame_dealer, bg=COLORES['tapete_dealer'])
+        self.contenedor_dealer.pack(expand=True)
+
+        tk.Label(self.contenedor_dealer, text="Dealer", bg=COLORES['tapete_dealer'], fg=COLORES['texto_blanco'], font=("Arial", 16, "bold")).pack(pady=5)
+        self.lbl_puntos_dealer = tk.Label(self.contenedor_dealer, text="Puntos: 0", bg=COLORES['tapete_dealer'], fg=COLORES['texto_blanco'], font=("Arial", 24, "bold"))
+        self.lbl_puntos_dealer.pack()
+        self.area_cartas_dealer = tk.Frame(self.contenedor_dealer, bg=COLORES['tapete_dealer'])
+        self.area_cartas_dealer.pack(pady=15)
+
+        # 2. Panel Info
+        self.frame_info = tk.Frame(self.root, bg=COLORES['fondo_app'])
+        self.frame_info.grid(row=1, column=0, sticky="ew", padx=20, pady=5)
+        
+        self.contenedor_info = tk.Frame(self.frame_info, bg=COLORES['fondo_app'])
+        self.contenedor_info.pack()
+
+        # Saldo y Apuesta
+        self.frame_marcadores = tk.Frame(self.contenedor_info, bg=COLORES['fondo_app'])
+        self.frame_marcadores.pack(pady=5)
+
+        self.lbl_fichas = tk.Label(self.frame_marcadores, text=f"Saldo: {self.fichas} €", bg=COLORES['fondo_app'], fg=COLORES['texto_fichas'], font=("Courier", 24, "bold"))
+        self.lbl_fichas.pack(side="left", padx=20)
+
+        self.lbl_apuesta_mesa = tk.Label(self.frame_marcadores, text="Apuesta: 0 €", bg=COLORES['fondo_app'], fg=COLORES['texto_blanco'], font=("Courier", 24, "bold"))
+        self.lbl_apuesta_mesa.pack(side="left", padx=20)
+
+        # TABLERO DE FICHAS
+        self.frame_fichas = tk.Frame(self.contenedor_info, bg=COLORES['fondo_app'])
+        self.frame_fichas.pack(pady=10)
+
+        for ficha in FICHAS_INFO:
+            tk.Button(self.frame_fichas, text=f"{ficha['label']}", 
+                      bg=ficha['color'], fg="white", font=("Arial", 10, "bold"), width=5, height=2,
+                      command=lambda v=ficha['valor']: self.sumar_ficha(v)).pack(side="left", padx=3)
+
+        # Botones Pre-Juego
+        self.frame_control_apuesta = tk.Frame(self.contenedor_info, bg=COLORES['fondo_app'])
+        self.frame_control_apuesta.pack(pady=5)
+
+        self.btn_borrar = tk.Button(self.frame_control_apuesta, text="BORRAR", command=self.borrar_apuesta, bg=COLORES['boton_borrar'], fg="white", font=("Arial", 10, "bold"))
+        self.btn_borrar.pack(side="left", padx=5)
+        self.btn_repetir = tk.Button(self.frame_control_apuesta, text="REPETIR", command=self.repetir_apuesta, bg=COLORES['boton_azul'], fg="white", font=("Arial", 10, "bold"))
+        self.btn_repetir.pack(side="left", padx=5)
+        self.btn_duplicar_anterior = tk.Button(self.frame_control_apuesta, text="x2 ANTERIOR", command=self.duplicar_apuesta_anterior, bg=COLORES['boton_azul'], fg="white", font=("Arial", 10, "bold"))
+        self.btn_duplicar_anterior.pack(side="left", padx=5)
+        self.btn_repartir = tk.Button(self.frame_control_apuesta, text="REPARTIR", command=self.validar_y_repartir, bg=COLORES['boton_naranja'], fg="white", font=("Arial", 14, "bold"), padx=20)
+        self.btn_repartir.pack(side="left", padx=20)
+
+        self.lbl_mensaje = tk.Label(self.contenedor_info, text="Selecciona fichas (Mín 10€)", bg=COLORES['fondo_app'], fg=COLORES['texto_secundario'], font=("Arial", 14, "italic"))
+        self.lbl_mensaje.pack(pady=5)
+
+        # 3. Panel Jugador
+        self.frame_jugador_global = tk.Frame(self.root, bg=COLORES['tapete_jugador'], bd=5, relief="ridge")
+        self.frame_jugador_global.grid(row=2, column=0, sticky="nsew", padx=20, pady=10)
+        
+        self.contenedor_jugador_global = tk.Frame(self.frame_jugador_global, bg=COLORES['tapete_jugador'])
+        self.contenedor_jugador_global.pack(expand=True, fill="both")
+
+        # --- ZONA CARTAS (IZQUIERDA) ---
+        self.zona_cartas_container = tk.Frame(self.contenedor_jugador_global, bg=COLORES['tapete_jugador'])
+        self.zona_cartas_container.pack(side="left", fill="both", expand=True, padx=20)
+
+        self.frame_mano_1 = tk.Frame(self.zona_cartas_container, bg=COLORES['tapete_jugador'], bd=2)
+        self.frame_mano_1.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        
+        self.lbl_titulo_mano_1 = tk.Label(self.frame_mano_1, text="Tú (Mano 1)", bg=COLORES['tapete_jugador'], fg=COLORES['texto_blanco'], font=("Arial", 14, "bold"))
+        self.lbl_titulo_mano_1.pack()
+        self.lbl_puntos_mano_1 = tk.Label(self.frame_mano_1, text="0", bg=COLORES['tapete_jugador'], fg=COLORES['texto_blanco'], font=("Arial", 20, "bold"))
+        self.lbl_puntos_mano_1.pack()
+        self.area_cartas_mano_1 = tk.Frame(self.frame_mano_1, bg=COLORES['tapete_jugador'])
+        self.area_cartas_mano_1.pack(pady=10)
+
+        self.frame_mano_2 = tk.Frame(self.zona_cartas_container, bg=COLORES['tapete_jugador'], bd=2)
+
+        self.lbl_titulo_mano_2 = tk.Label(self.frame_mano_2, text="Tú (Mano 2)", bg=COLORES['tapete_jugador'], fg=COLORES['texto_blanco'], font=("Arial", 14, "bold"))
+        self.lbl_titulo_mano_2.pack()
+        self.lbl_puntos_mano_2 = tk.Label(self.frame_mano_2, text="0", bg=COLORES['tapete_jugador'], fg=COLORES['texto_blanco'], font=("Arial", 20, "bold"))
+        self.lbl_puntos_mano_2.pack()
+        self.area_cartas_mano_2 = tk.Frame(self.frame_mano_2, bg=COLORES['tapete_jugador'])
+        self.area_cartas_mano_2.pack(pady=10)
+
+
+        # --- ZONA BOTONES (DERECHA) ---
+        self.panel_der_jugador = tk.Frame(self.contenedor_jugador_global, bg=COLORES['tapete_jugador'])
+        self.panel_der_jugador.pack(side="right", fill="y", padx=30, pady=20)
+        self.centro_der = tk.Frame(self.panel_der_jugador, bg=COLORES['tapete_jugador'])
+        self.centro_der.pack(expand=True)
+
+        self.btn_pedir = tk.Button(self.centro_der, text="PEDIR", command=self.pedir_carta, state="disabled", bg=COLORES['boton_verde'],fg=COLORES['texto_blanco'], font=("Arial", 12, "bold"), width=15, height=2)
+        self.btn_pedir.pack(pady=3) 
+
+        self.btn_doblar = tk.Button(self.centro_der, text="DOBLAR (x2)", command=self.doblar, state="disabled", bg=COLORES['boton_morado'],fg=COLORES['texto_blanco'], font=("Arial", 12, "bold"), width=15, height=2)
+        self.btn_doblar.pack(pady=3)
+
+        self.btn_dividir = tk.Button(self.centro_der, text="DIVIDIR", command=self.dividir_mano, state="disabled", bg=COLORES['boton_cyan'],fg=COLORES['texto_blanco'], font=("Arial", 12, "bold"), width=15, height=2)
+        self.btn_dividir.pack(pady=3)
+
+        self.btn_plantarse = tk.Button(self.centro_der, text="PLANTARSE", command=self.plantarse, state="disabled", bg=COLORES['boton_rojo'], fg=COLORES['texto_blanco'], font=("Arial", 12, "bold"), width=15, height=2)
+        self.btn_plantarse.pack(pady=3)
+
+    # Placeholders para evitar errores antes de implementar la lógica
+    def sumar_ficha(self, valor): pass
+    def borrar_apuesta(self): pass
+    def repetir_apuesta(self): pass
+    def duplicar_apuesta_anterior(self): pass
+    def validar_y_repartir(self): pass
+    def pedir_carta(self): pass
+    def doblar(self): pass
+    def dividir_mano(self): pass
+    def plantarse(self): pass
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = BlackjackApp(root)
+    root.mainloop()
