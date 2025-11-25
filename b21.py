@@ -325,10 +325,10 @@ class BlackjackApp:
         if pts_jug == 21:
             self.actualizar_pantalla_completa(ocultar_dealer=False)
             self.root.update()
-            # Dealer logic aún no está, asumimos final directo temporalmente
-            messagebox.showinfo("BLACKJACK", "¡Blackjack Natural! (Lógica final en desarrollo)")
-            self.en_juego = False
-            self.btn_repartir.config(state="normal") # Reset temporal
+            if self.mano_dealer.calcular_puntuacion() == 21:
+                self.finalizar_juego_blackjack("EMPATE")
+            else:
+                self.finalizar_juego_blackjack("BJ_NATURAL")
         else:
             self.habilitar_botones_juego()
             self.actualizar_pantalla_completa(ocultar_dealer=True)
@@ -395,21 +395,122 @@ class BlackjackApp:
         
         if mano.calcular_puntuacion() > 21:
             mano.estado = "BUST"
-            self.plantarse() # Simulamos plantarse al pasarse por ahora
+            self.pasar_turno_o_finalizar()
 
     def plantarse(self):
         self.manos_jugador[self.indice_mano_actual].estado = "PLANTADO"
-        # Lógica temporal de fin de turno
-        messagebox.showinfo("Info", "Turno finalizado (Dealer AI pendiente)")
-        self.en_juego = False
-        self.btn_repartir.config(state="normal")
+        self.pasar_turno_o_finalizar()
 
+    def pasar_turno_o_finalizar(self):
+        if self.indice_mano_actual == 0 and len(self.manos_jugador) > 1:
+            self.indice_mano_actual = 1
+            self.habilitar_botones_juego()
+            self.actualizar_pantalla_completa(ocultar_dealer=True)
+        else:
+            self.jugar_dealer()
+
+    def jugar_dealer(self):
+        # Bloqueo seguridad
+        self.btn_pedir.config(state="disabled")
+        self.btn_plantarse.config(state="disabled")
+        self.btn_doblar.config(state="disabled")
+        self.btn_dividir.config(state="disabled")
+
+        todas_bust = True
+        for m in self.manos_jugador:
+            if m.estado != "BUST":
+                todas_bust = False
+                break
+        
+        self.actualizar_pantalla_completa(ocultar_dealer=False)
+        self.root.update()
+        
+        if not todas_bust:
+            while self.mano_dealer.calcular_puntuacion() < 17:
+                self.root.after(1000)
+                self.mano_dealer.agregar_carta(self.mazo.sacar_carta())
+                self.actualizar_pantalla_completa(ocultar_dealer=False)
+                self.root.update()
+        
+        self.resolver_pagos()
+
+    def resolver_pagos(self):
+        puntos_dealer = self.mano_dealer.calcular_puntuacion()
+        texto_resultado = ""
+        es_split = len(self.manos_jugador) > 1
+
+        for i, mano in enumerate(self.manos_jugador):
+            pts = mano.calcular_puntuacion()
+            res = ""
+            
+            # Cálculo de resultado individual
+            if mano.estado == "BUST":
+                res = "Te has pasado."
+            elif puntos_dealer > 21:
+                res = f"GANASTE (Dealer se pasó). +{mano.apuesta * 2}€"
+                self.fichas += mano.apuesta * 2
+            elif pts > puntos_dealer:
+                res = f"¡GANASTE! +{mano.apuesta * 2}€"
+                self.fichas += mano.apuesta * 2
+            elif pts < puntos_dealer:
+                res = "La casa gana."
+            else:
+                res = "EMPATE (Recuperas apuesta)."
+                self.fichas += mano.apuesta
+            
+            # Formateo de mensaje
+            if es_split:
+                texto_resultado += f"Mano {i+1}: {res}\n"
+            else:
+                texto_resultado += f"{res}\n"
+
+        self.lbl_mensaje.config(text="Ronda finalizada", fg=COLORES['texto_blanco'])
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+        
+        # ÚNICO POP-UP AL FINAL
+        messagebox.showinfo("Resultado Final", texto_resultado)
+        self.reset_ui()
+
+    def finalizar_juego_blackjack(self, tipo):
+        m = self.manos_jugador[0]
+        if tipo == "BJ_NATURAL":
+            ganancia = int(m.apuesta * 2.5) 
+            self.fichas += ganancia
+            messagebox.showinfo("BLACKJACK", f"¡Blackjack Natural! Ganaste {ganancia - m.apuesta}€")
+        else:
+            self.fichas += m.apuesta
+            messagebox.showinfo("EMPATE", "Empate de Blackjacks.")
+        
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+        self.reset_ui()
+
+    def reset_ui(self):
+        self.en_juego = False
+        self.apuesta_acumulada = 0
+        self.lbl_apuesta_mesa.config(text="Apuesta: 0 €")
+        
+        self.btn_repartir.config(state="normal")
+        self.btn_borrar.config(state="normal")
+        self.btn_repetir.config(state="normal")
+        self.btn_duplicar_anterior.config(state="normal")
+        
+        self.btn_pedir.config(state="disabled")
+        self.btn_plantarse.config(state="disabled")
+        self.btn_doblar.config(state="disabled")
+        self.btn_dividir.config(state="disabled")
+
+        if self.fichas <= 0:
+            if messagebox.askyesno("Bancarrota", "¿Comprar más fichas?"):
+                self.pedir_monto_inicial()
+                self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+            else:
+                self.root.destroy()
+    
     # Placeholders
     def repetir_apuesta(self): pass
     def duplicar_apuesta_anterior(self): pass
     def doblar(self): pass
     def dividir_mano(self): pass
-
 
 if __name__ == "__main__":
     root = tk.Tk()
