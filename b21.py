@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog
 import random
 
-# --- 🎨 CONFIGURACIÓN DE COLORES ---
+# --- CONFIGURACIÓN DE COLORES ---
 COLORES = {
     'fondo_app':        '#2c3e50',
     'tapete_dealer':    "#000000",
@@ -23,7 +23,7 @@ COLORES = {
     'borde_inactivo':   '#34495e'
 }
 
-# --- 🪙 CONFIGURACIÓN DE FICHAS ---
+# --- CONFIGURACIÓN DE FICHAS ---
 FICHAS_INFO = [
     {"valor": 5,    "label": "5",    "color": "#e74c3c"}, 
     {"valor": 10,   "label": "10",   "color": "#3498db"}, 
@@ -249,9 +249,25 @@ class BlackjackApp:
         self.btn_plantarse = tk.Button(self.centro_der, text="PLANTARSE", command=self.plantarse, state="disabled", bg=COLORES['boton_rojo'], fg=COLORES['texto_blanco'], font=("Arial", 12, "bold"), width=15, height=2)
         self.btn_plantarse.pack(pady=3)
 
-    # Placeholders para evitar errores antes de implementar la lógica
-    def sumar_ficha(self, valor): pass
-    def borrar_apuesta(self): pass
+    # --- LÓGICA DE APUESTAS PRE-JUEGO ---
+    def sumar_ficha(self, valor):
+        if self.en_juego: return
+        if self.fichas >= self.apuesta_acumulada + valor:
+            self.apuesta_acumulada += valor
+            self.actualizar_marcadores_apuesta()
+        else:
+            messagebox.showwarning("Saldo insuficiente", "No tienes suficientes fichas.")
+
+    def borrar_apuesta(self):
+        if self.en_juego: return
+        self.apuesta_acumulada = 0
+        self.actualizar_marcadores_apuesta()
+
+    def actualizar_marcadores_apuesta(self):
+        self.lbl_apuesta_mesa.config(text=f"Apuesta: {self.apuesta_acumulada} €")
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas - self.apuesta_acumulada} €")
+
+    # Placeholders aún vacíos
     def repetir_apuesta(self): pass
     def duplicar_apuesta_anterior(self): pass
     def validar_y_repartir(self): pass
