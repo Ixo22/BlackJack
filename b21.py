@@ -263,6 +263,27 @@ class BlackjackApp:
         self.apuesta_acumulada = 0
         self.actualizar_marcadores_apuesta()
 
+    def repetir_apuesta(self):
+        if self.en_juego: return
+        if self.apuesta_anterior == 0:
+            return messagebox.showinfo("Info", "No hay apuesta anterior.")
+        if self.fichas >= self.apuesta_anterior:
+            self.apuesta_acumulada = self.apuesta_anterior
+            self.actualizar_marcadores_apuesta()
+        else:
+            messagebox.showwarning("Saldo insuficiente", "No tienes fondos.")
+
+    def duplicar_apuesta_anterior(self):
+        if self.en_juego: return
+        if self.apuesta_anterior == 0:
+            return messagebox.showinfo("Info", "No hay apuesta anterior.")
+        nueva = self.apuesta_anterior * 2
+        if self.fichas >= nueva:
+            self.apuesta_acumulada = nueva
+            self.actualizar_marcadores_apuesta()
+        else:
+            messagebox.showwarning("Saldo insuficiente", f"Necesitas {nueva}€.")
+
     def actualizar_marcadores_apuesta(self):
         self.lbl_apuesta_mesa.config(text=f"Apuesta: {self.apuesta_acumulada} €")
         self.lbl_fichas.config(text=f"Saldo: {self.fichas - self.apuesta_acumulada} €")
@@ -395,7 +416,57 @@ class BlackjackApp:
         
         if mano.calcular_puntuacion() > 21:
             mano.estado = "BUST"
+            # OJO: Aquí hemos quitado el messagebox "Te pasaste"
             self.pasar_turno_o_finalizar()
+
+    def doblar(self):
+        # 1. BLOQUEO TOTAL DE BOTONES
+        self.btn_pedir.config(state="disabled")
+        self.btn_plantarse.config(state="disabled")
+        self.btn_doblar.config(state="disabled")
+        self.btn_dividir.config(state="disabled")
+
+        mano = self.manos_jugador[self.indice_mano_actual]
+        coste = mano.apuesta
+        
+        self.fichas -= coste
+        mano.apuesta += coste
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+        
+        mano.agregar_carta(self.mazo.sacar_carta())
+        self.actualizar_pantalla_completa(ocultar_dealer=True)
+        self.root.update() 
+        
+        if mano.calcular_puntuacion() > 21:
+            mano.estado = "BUST"
+            # OJO: Sin mensaje aquí tampoco
+        else:
+            mano.estado = "PLANTADO"
+        
+        # 2. Pasamos turno con un pequeño delay para que se vea la carta
+        self.root.after(500, self.pasar_turno_o_finalizar)
+
+    def dividir_mano(self):
+        mano_original = self.manos_jugador[self.indice_mano_actual]
+        carta_split = mano_original.cartas.pop() 
+        
+        coste = mano_original.apuesta
+        self.fichas -= coste
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+        self.lbl_mensaje.config(text="¡Cartas divididas!", fg=COLORES['boton_cyan'])
+
+        nueva_mano = Mano(coste)
+        nueva_mano.agregar_carta(carta_split)
+        nueva_mano.es_split = True
+        mano_original.es_split = True
+        
+        self.manos_jugador.append(nueva_mano)
+        
+        mano_original.agregar_carta(self.mazo.sacar_carta())
+        nueva_mano.agregar_carta(self.mazo.sacar_carta())
+        
+        self.actualizar_pantalla_completa(ocultar_dealer=True)
+        self.habilitar_botones_juego()
 
     def plantarse(self):
         self.manos_jugador[self.indice_mano_actual].estado = "PLANTADO"
@@ -505,12 +576,6 @@ class BlackjackApp:
                 self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
             else:
                 self.root.destroy()
-    
-    # Placeholders
-    def repetir_apuesta(self): pass
-    def duplicar_apuesta_anterior(self): pass
-    def doblar(self): pass
-    def dividir_mano(self): pass
 
 if __name__ == "__main__":
     root = tk.Tk()
