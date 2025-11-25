@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog
 import random
 
-# --- CONFIGURACIÓN DE COLORES ---
+# ---  CONFIGURACIÓN DE COLORES ---
 COLORES = {
     'fondo_app':        '#2c3e50',
     'tapete_dealer':    "#000000",
@@ -11,19 +11,19 @@ COLORES = {
     'carta_negra':      'white',
     'texto_blanco':     'white',
     'texto_fichas':     '#f1c40f',
-    'boton_verde':      "#27ae60",
-    'boton_rojo':       '#c0392b',
-    'boton_naranja':    '#d35400',
-    'boton_morado':     '#8e44ad',
-    'boton_cyan':       '#1abc9c',
-    'boton_azul':       '#2980b9',
-    'boton_borrar':     '#7f8c8d',
+    'boton_verde':      "#27ae60",  # Pedir
+    'boton_rojo':       '#c0392b',  # Plantarse
+    'boton_naranja':    '#d35400',  # Repartir
+    'boton_morado':     '#8e44ad',  # Doblar
+    'boton_cyan':       '#1abc9c',  # Dividir
+    'boton_azul':       '#2980b9',  # Auxiliares
+    'boton_borrar':     '#7f8c8d',  # Gris
     'texto_secundario': "#bdc3c7",
-    'borde_activo':     '#f1c40f',
-    'borde_inactivo':   '#34495e'
+    'borde_activo':     '#f1c40f',  # Borde dorado
+    'borde_inactivo':   '#34495e'   # Borde apagado
 }
 
-# --- CONFIGURACIÓN DE FICHAS ---
+# ---  CONFIGURACIÓN DE FICHAS ---
 FICHAS_INFO = [
     {"valor": 5,    "label": "5",    "color": "#e74c3c"}, 
     {"valor": 10,   "label": "10",   "color": "#3498db"}, 
@@ -267,14 +267,149 @@ class BlackjackApp:
         self.lbl_apuesta_mesa.config(text=f"Apuesta: {self.apuesta_acumulada} €")
         self.lbl_fichas.config(text=f"Saldo: {self.fichas - self.apuesta_acumulada} €")
 
-    # Placeholders aún vacíos
+    def _renderizar_cartas(self, frame, mano, ocultar_primera=False):
+        for widget in frame.winfo_children():
+            widget.destroy()
+        
+        for i, carta in enumerate(mano.cartas):
+            c_frame = tk.Frame(frame, bg=frame['bg'])
+            c_frame.pack(side="left", padx=5)
+
+            if ocultar_primera and i == 0:
+                tk.Label(c_frame, text="🂠", bg=frame['bg'], fg=COLORES['texto_blanco'], font=("Helvetica", 70)).pack()
+                tk.Label(c_frame, text="?", bg=frame['bg'], fg=COLORES['texto_blanco'], font=("Arial", 14, "bold")).pack()
+            else:
+                tk.Label(c_frame, text=carta.simbolo, bg=frame['bg'], fg=carta.get_color(), font=("Helvetica", 70)).pack()
+                tk.Label(c_frame, text=carta.valor_real, bg=frame['bg'], fg=COLORES['texto_blanco'], font=("Arial", 14, "bold")).pack()
+
+    # --- INICIO DE RONDA ---
+    def validar_y_repartir(self):
+        monto = self.apuesta_acumulada
+        if monto < 10: return messagebox.showerror("Error", "Mínimo 10€.")
+        if monto > self.fichas: return messagebox.showerror("Error", "Saldo insuficiente.")
+        self.iniciar_ronda(monto)
+
+    def iniciar_ronda(self, monto):
+        self.fichas -= monto
+        self.apuesta_anterior = monto 
+        self.lbl_fichas.config(text=f"Saldo: {self.fichas} €")
+        
+        self.en_juego = True
+        self.lbl_mensaje.config(text=f"¡Juego activo! Apuesta total: {monto} €", fg=COLORES['texto_blanco'])
+        
+        # Desactivar controles apuesta
+        for btn in [self.btn_repartir, self.btn_borrar, self.btn_repetir, self.btn_duplicar_anterior]:
+            btn.config(state="disabled")
+        
+        # Inicializar Mazo y Manos
+        self.mazo = Mazo()
+        self.mano_dealer = Mano(0)
+        
+        primera_mano = Mano(monto)
+        self.manos_jugador = [primera_mano]
+        self.indice_mano_actual = 0
+
+        # Repartir
+        primera_mano.agregar_carta(self.mazo.sacar_carta())
+        self.mano_dealer.agregar_carta(self.mazo.sacar_carta())
+        primera_mano.agregar_carta(self.mazo.sacar_carta())
+        self.mano_dealer.agregar_carta(self.mazo.sacar_carta())
+        
+        # Limpiar UI de Split anterior si hubo
+        self.frame_mano_2.pack_forget()
+        self.frame_mano_1.config(highlightthickness=0)
+        self.lbl_titulo_mano_1.config(text="Tú") # Etiqueta original
+
+        # Verificar Blackjack Natural
+        pts_jug = primera_mano.calcular_puntuacion()
+        if pts_jug == 21:
+            self.actualizar_pantalla_completa(ocultar_dealer=False)
+            self.root.update()
+            # Dealer logic aún no está, asumimos final directo temporalmente
+            messagebox.showinfo("BLACKJACK", "¡Blackjack Natural! (Lógica final en desarrollo)")
+            self.en_juego = False
+            self.btn_repartir.config(state="normal") # Reset temporal
+        else:
+            self.habilitar_botones_juego()
+            self.actualizar_pantalla_completa(ocultar_dealer=True)
+
+    def habilitar_botones_juego(self):
+        mano = self.manos_jugador[self.indice_mano_actual]
+        
+        self.btn_pedir.config(state="normal")
+        self.btn_plantarse.config(state="normal")
+        
+        # Doblar: Solo con 2 cartas y saldo suficiente
+        if len(mano.cartas) == 2 and self.fichas >= mano.apuesta:
+            self.btn_doblar.config(state="normal")
+        else:
+            self.btn_doblar.config(state="disabled")
+
+        # Dividir: Solo con 2 cartas iguales y saldo suficiente
+        c1 = mano.cartas[0]
+        c2 = mano.cartas[1]
+        if len(mano.cartas) == 2 and c1.get_valor_numerico() == c2.get_valor_numerico() and self.fichas >= mano.apuesta:
+            self.btn_dividir.config(state="normal")
+        else:
+            self.btn_dividir.config(state="disabled")
+
+    def actualizar_pantalla_completa(self, ocultar_dealer=True):
+        self._renderizar_cartas(self.area_cartas_dealer, self.mano_dealer, ocultar_primera=ocultar_dealer)
+        if ocultar_dealer:
+             if len(self.mano_dealer.cartas) > 1:
+                self.lbl_puntos_dealer.config(text=f"Puntos: {self.mano_dealer.cartas[1].get_valor_numerico()}")
+        else:
+            self.lbl_puntos_dealer.config(text=f"Puntos: {self.mano_dealer.calcular_puntuacion()}")
+
+        m1 = self.manos_jugador[0]
+        self._renderizar_cartas(self.area_cartas_mano_1, m1)
+        self.lbl_puntos_mano_1.config(text=f"{m1.calcular_puntuacion()}")
+        
+        if len(self.manos_jugador) > 1:
+            self.frame_mano_2.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+            self.lbl_titulo_mano_1.config(text="Mano 1")
+            
+            m2 = self.manos_jugador[1]
+            self._renderizar_cartas(self.area_cartas_mano_2, m2)
+            self.lbl_puntos_mano_2.config(text=f"{m2.calcular_puntuacion()}")
+
+            if self.indice_mano_actual == 0:
+                self.frame_mano_1.config(highlightbackground=COLORES['borde_activo'], highlightthickness=3)
+                self.frame_mano_2.config(highlightbackground=COLORES['borde_inactivo'], highlightthickness=1)
+            else:
+                self.frame_mano_1.config(highlightbackground=COLORES['borde_inactivo'], highlightthickness=1)
+                self.frame_mano_2.config(highlightbackground=COLORES['borde_activo'], highlightthickness=3)
+        else:
+            self.frame_mano_1.config(highlightthickness=0)
+
+    # --- ACCIONES JUEGO ---
+    def pedir_carta(self):
+        mano = self.manos_jugador[self.indice_mano_actual]
+        mano.agregar_carta(self.mazo.sacar_carta())
+        
+        # Bloquear opciones especiales tras pedir
+        self.btn_doblar.config(state="disabled") 
+        self.btn_dividir.config(state="disabled") 
+
+        self.actualizar_pantalla_completa(ocultar_dealer=True)
+        
+        if mano.calcular_puntuacion() > 21:
+            mano.estado = "BUST"
+            self.plantarse() # Simulamos plantarse al pasarse por ahora
+
+    def plantarse(self):
+        self.manos_jugador[self.indice_mano_actual].estado = "PLANTADO"
+        # Lógica temporal de fin de turno
+        messagebox.showinfo("Info", "Turno finalizado (Dealer AI pendiente)")
+        self.en_juego = False
+        self.btn_repartir.config(state="normal")
+
+    # Placeholders
     def repetir_apuesta(self): pass
     def duplicar_apuesta_anterior(self): pass
-    def validar_y_repartir(self): pass
-    def pedir_carta(self): pass
     def doblar(self): pass
     def dividir_mano(self): pass
-    def plantarse(self): pass
+
 
 if __name__ == "__main__":
     root = tk.Tk()
